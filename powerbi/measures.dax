@@ -1,0 +1,98 @@
+// DAX used in dataco_dashboard.pbix, exported from the model.
+// Grain: one row per order ITEM, so orders are always counted with DISTINCTCOUNT.
+
+// ---------- Measures (all in fact_order_items) ----------
+Orders = DISTINCTCOUNT(fact_order_items[order_id])
+
+Net Sales = SUM(fact_order_items[net_sales])
+
+Total Profit = SUM(fact_order_items[profit])
+
+Margin % = DIVIDE([Total Profit], [Net Sales])
+
+Avg Order Value = DIVIDE([Net Sales], [Orders])
+
+Shipped Orders = CALCULATE([Orders], KEEPFILTERS(fact_order_items[delivery_status] <> "Shipping canceled"))
+
+Late Orders = CALCULATE([Orders], KEEPFILTERS(fact_order_items[delivery_status] = "Late delivery"))
+
+Late % = DIVIDE([Late Orders], [Shipped Orders])
+
+Late % What-If =
+VAR FirstClass = SELECTEDVALUE('First Class Promise'[First Class days], 2)
+VAR SecondClass = SELECTEDVALUE('Second Class Promise'[Second Class days], 2)
+VAR LateOrders =
+    SUMX(
+        SUMMARIZE(fact_order_items, fact_order_items[shipping_mode], fact_order_items[scheduled_days], fact_order_items[actual_days]),
+        VAR Promise = SWITCH(fact_order_items[shipping_mode], "First Class", FirstClass, "Second Class", SecondClass, fact_order_items[scheduled_days])
+        RETURN IF(fact_order_items[actual_days] > Promise, [Shipped Orders], 0)
+    )
+RETURN DIVIDE(LateOrders, [Shipped Orders])
+
+Items per Order = DIVIDE(COUNTROWS(fact_order_items), [Orders])
+
+Profit per Item = DIVIDE([Total Profit], COUNTROWS(fact_order_items))
+
+% of Mode Orders = DIVIDE([Shipped Orders], CALCULATE([Shipped Orders], REMOVEFILTERS(fact_order_items[actual_days])))
+
+Late Share Title =
+VAR Modes = {"First Class", "Second Class"}
+VAR ShippedShare = DIVIDE(CALCULATE([Shipped Orders], KEEPFILTERS(fact_order_items[shipping_mode] IN Modes)), [Shipped Orders])
+VAR LateShare = DIVIDE(CALCULATE([Late Orders], KEEPFILTERS(fact_order_items[shipping_mode] IN Modes)), [Late Orders])
+RETURN
+IF(
+    ISBLANK([Shipped Orders]),
+    "No orders",
+    "First and Second Class: " & FORMAT(ShippedShare, "0%") & " of shipped, " & FORMAT(LateShare, "0%") & " of late"
+)
+
+On-Time Orders = [Shipped Orders] - [Late Orders]
+
+Fewer Late Orders = [Late Orders] - [Late % What-If] * [Shipped Orders]
+
+Days Colour = IF(MAX(fact_order_items[actual_days]) <= MAX(fact_order_items[scheduled_days]), "#DCE5FC", IF([% of Mode Orders] >= 0.4, "#EC8652", "#F9CBB1"))
+
+Month Colour = IF(MIN(dim_date[date]) >= DATE(2017, 10, 1), "#C3C8D0", "#6C89E8")
+
+Discounts Given = SUM(fact_order_items[discount_amount])
+
+Profit per Item vs No Discount = ROUND(DIVIDE([Profit per Item], CALCULATE([Profit per Item], REMOVEFILTERS(fact_order_items[Discount Band], fact_order_items[Discount Order]), fact_order_items[discount_rate] = 0)) - 1, 6)
+
+Margin vs No Discount = ROUND(DIVIDE([Margin %], CALCULATE([Margin %], REMOVEFILTERS(fact_order_items[Discount Band], fact_order_items[Discount Order]), fact_order_items[discount_rate] = 0)) - 1, 6)
+
+Sales Share = DIVIDE([Net Sales], CALCULATE([Net Sales], ALL(dim_product)))
+
+Running Share =
+VAR ThisProduct = [Net Sales]
+RETURN
+IF(
+    NOT ISBLANK(ThisProduct),
+    DIVIDE(
+        SUMX(FILTER(ALL(dim_product[product_name]), [Net Sales] >= ThisProduct), [Net Sales]),
+        CALCULATE([Net Sales], ALL(dim_product))
+    )
+)
+
+Net Sales with Zeros = IF(NOT ISBLANK(CALCULATE([Net Sales], REMOVEFILTERS(dim_location))), [Net Sales] + 0)
+
+Late of Shipped = IF(ISBLANK([Shipped Orders]), "No orders", FORMAT([Late Orders], "#,0") & " of " & FORMAT([Shipped Orders], "#,0") & " orders")
+
+Data Break =
+VAR BreakDate = DATE(2017, 10, 1)
+VAR FirstOrder = CALCULATE(MIN(dim_date[Month Start]), fact_order_items)
+VAR LastOrder = CALCULATE(MAX(dim_date[Month Start]), fact_order_items)
+RETURN
+IF(LastOrder >= BreakDate, MAX(BreakDate, FirstOrder))
+
+// ---------- Calculated columns ----------
+Month Start = DATE(dim_date[year], dim_date[month_number], 1)
+
+Discount Band = SWITCH(TRUE(), fact_order_items[discount_rate] = 0, "None", fact_order_items[discount_rate] <= 0.05, "Up to 5%", fact_order_items[discount_rate] <= 0.10, "5-10%", fact_order_items[discount_rate] <= 0.20, "10-20%", "Over 20%")
+
+Discount Order = SWITCH(TRUE(), fact_order_items[discount_rate] = 0, 0, fact_order_items[discount_rate] <= 0.05, 1, fact_order_items[discount_rate] <= 0.10, 2, fact_order_items[discount_rate] <= 0.20, 3, 4)
+
+Mode and Promise = fact_order_items[shipping_mode] & " (" & fact_order_items[scheduled_days] & IF(fact_order_items[scheduled_days] = 1, " day)", " days)")
+
+// ---------- What-if tables ----------
+'First Class Promise' = SELECTCOLUMNS(GENERATESERIES(1, 3), "First Class days", [Value])
+'Second Class Promise' = SELECTCOLUMNS(GENERATESERIES(2, 6), "Second Class days", [Value])

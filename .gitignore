@@ -1,0 +1,7 @@
+# Raw data has customer names, emails and passwords: never commit it
+*.csv
+
+# Office and Power BI temporary files
+~$*
+*.tmp
+*.pbix.bak
