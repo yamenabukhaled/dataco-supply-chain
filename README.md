@@ -41,49 +41,7 @@ This project analyses 65,752 orders (180,519 order items) placed between January
 The raw file is not in this repository because it contains customer detail columns, including names, emails, passwords and streets.
 
 ### Data model
-```mermaid
-erDiagram
-    dim_customer ||--o{ fact_order_items : customer_id
-    dim_product ||--o{ fact_order_items : product_id
-    dim_location ||--o{ fact_order_items : location_id
-    dim_date ||--o{ fact_order_items : order_date
-    fact_order_items {
-        int order_item_id PK
-        int order_id
-        int customer_id FK
-        int product_id FK
-        int location_id FK
-        date order_date FK
-        text shipping_mode
-        text delivery_status
-        int actual_days
-        int scheduled_days
-        numeric net_sales
-        numeric discount_amount
-        numeric profit
-    }
-    dim_customer {
-        int customer_id PK
-        text segment
-        text country
-    }
-    dim_product {
-        int product_id PK
-        text product_name
-        text category
-    }
-    dim_location {
-        int location_id PK
-        text market
-        text region
-        text country
-    }
-    dim_date {
-        date date PK
-        int year
-        text year_month
-    }
-```
+![Data model in Power BI](images/data_model.png)
 
 | Table | Rows | One row per |
 |---|---|---|
@@ -116,12 +74,7 @@ WHERE delivery_status <> 'Shipping canceled';
 |---|---|
 | 57.31 | 42.05 |
 
-### Step 3: Check in Excel
-The workbook compares SQL totals with Power BI, includes a what-if calculator for late rates, and logs ten data issues with how each was handled.
-
-![KPI check in Excel](images/validation.png)
-
-### Step 4: Model in Power BI
+### Step 3: Model in Power BI
 25 DAX measures cover the KPIs, the delivery what-if and the discount comparison. They are readable as text in [`measures.dax`](powerbi/measures.dax).
 
 ## Dashboard
@@ -209,7 +162,7 @@ The biggest delivery problem is the promise, not only the speed. Fixing it start
 ├── powerbi/
 │   ├── dataco_dashboard.pbix     The dashboard
 │   └── measures.dax              The DAX as text
-└── images/                       Dashboard pages, data model and KPI check
+└── images/                       Dashboard pages and data model
 ```
 
 ## Run it yourself
